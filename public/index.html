@@ -135,6 +135,16 @@
     document.querySelector('h1').after(note);
   }
 
+  // Human-friendly explanation when the backend cannot be reached
+  function friendlyError(err) {
+    if (err instanceof TypeError) {
+      return IS_REMOTE
+        ? `❌ Cannot reach your local stack at ${API_BASE}.\nStart it, then refresh this page:\n    docker compose up -d`
+        : '❌ Server unreachable: ' + err.message;
+    }
+    return '❌ ' + err.message;
+  }
+
   async function fetchJson(url, outId) {
     const out = document.getElementById(outId);
     out.textContent = 'loading…';
@@ -143,7 +153,7 @@
       const data = await res.json();
       out.textContent = `HTTP ${res.status}\n` + JSON.stringify(data, null, 2);
     } catch (err) {
-      out.textContent = '❌ ' + err.message;
+      out.textContent = friendlyError(err);
     }
   }
 
@@ -158,7 +168,7 @@
           JSON.stringify({ success: data.success, error: data.error }, null, 2) +
           (data.stack ? '\n\n(stack included because NODE_ENV=development)' : '\n\n(no stack — production mode)');
       })
-      .catch(err => { out.textContent = '❌ ' + err.message; });
+      .catch(err => { out.textContent = friendlyError(err); });
   }
 
   function addSensor() {
@@ -174,7 +184,7 @@
       fetchJson('/api/sensors', 'sensors-out');
     })
     .catch(err => {
-      document.getElementById('sensors-out').textContent = '❌ ' + err.message;
+      document.getElementById('sensors-out').textContent = friendlyError(err);
     });
   }
 
@@ -219,6 +229,10 @@
   sendBtn.onclick = () => {
     const text = messageInput.value.trim();
     if (!text) return;
+    if (socket.readyState !== WebSocket.OPEN) {
+      addMsg('[SYSTEM] Not connected — start your local stack (docker compose up -d) and refresh.', true);
+      return;
+    }
     socket.send(JSON.stringify({ username: usernameInput.value.trim(), text }));
     messageInput.value = '';
   };
@@ -229,6 +243,9 @@
 
   // Load health immediately — independent of the WebSocket connection
   fetchJson('/api/health', 'health-out');
+
+  // In demo mode, keep probing so panels self-heal once the local stack starts
+  if (IS_REMOTE) setInterval(() => fetchJson('/api/health', 'health-out'), 15000);
 </script>
 
 </body>
