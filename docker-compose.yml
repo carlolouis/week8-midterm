@@ -1,0 +1,46 @@
+version: '3.8'
+
+services:
+  # 1. Node.js Express API Server (REST + WebSockets)
+  backend-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: midterm-backend-api
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - PORT=3000
+      - MONGO_URI=mongodb://admin:secretpass@mongo-db:27017/midterm_db?authSource=admin
+      - REDIS_URL=redis://redis-cache:6379
+    depends_on:
+      - mongo-db
+      - redis-cache
+    restart: unless-stopped
+
+  # 2. MongoDB NoSQL Persistent Engine
+  mongo-db:
+    image: mongo:7.0
+    container_name: midterm-mongo-db
+    ports:
+      - "27017:27017"
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=admin
+      - MONGO_INITDB_ROOT_PASSWORD=secretpass
+    volumes:
+      - midterm-mongo-data:/data/db
+
+  # 3. Redis In-Memory Cache & Pub/Sub Broker
+  redis-cache:
+    image: redis:7-alpine
+    container_name: midterm-redis-cache
+    ports:
+      - "6379:6379"
+    volumes:
+      - midterm-redis-data:/data
+
+# Persistent Volumes declaration
+volumes:
+  midterm-mongo-data:
+  midterm-redis-data:
