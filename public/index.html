@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>Week 8 Midterm Dashboard</title>
+<link rel="icon" href="data:,">
 <style>
   body {
     font-family: system-ui, sans-serif;
@@ -154,6 +155,10 @@
     .then(async res => {
       document.getElementById('sensors-out').textContent =
         `HTTP ${res.status}\n` + JSON.stringify(await res.json(), null, 2);
+      fetchJson('/api/sensors', 'sensors-out');
+    })
+    .catch(err => {
+      document.getElementById('sensors-out').textContent = '❌ ' + err.message;
     });
   }
 
@@ -177,11 +182,16 @@
 
   socket.onopen = () => {
     statusDiv.innerHTML = `WS Status: 🟢 Connected (${socket.url})`;
-    fetchJson('/api/health', 'health-out');
   };
 
   socket.onmessage = (event) => {
-    const d = JSON.parse(event.data);
+    let d;
+    try {
+      d = JSON.parse(event.data);
+    } catch (err) {
+      console.error('Malformed frame received:', err.message);
+      return;
+    }
     if (d.type === 'SYSTEM') {
       addMsg(`[SYSTEM] ${d.message} (${d.activeConnections} active clients)`, true);
     } else {
@@ -197,6 +207,13 @@
     socket.send(JSON.stringify({ username: usernameInput.value.trim(), text }));
     messageInput.value = '';
   };
+
+  messageInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') sendBtn.click();
+  });
+
+  // Load health immediately — independent of the WebSocket connection
+  fetchJson('/api/health', 'health-out');
 </script>
 
 </body>
