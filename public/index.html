@@ -119,11 +119,27 @@
 </div>
 
 <script>
+  // When served from GitHub Pages there is no backend here —
+  // aim every request at a locally running stack instead.
+  const IS_REMOTE = location.hostname.endsWith('github.io');
+  const API_BASE = IS_REMOTE ? 'http://localhost:3000' : '';
+  const wsProto0 = location.protocol === 'https:' ? 'wss' : 'ws';
+  const WS_URL = IS_REMOTE ? 'ws://localhost:3000' : `${wsProto0}://${location.host}`;
+
+  if (IS_REMOTE) {
+    const note = document.createElement('div');
+    note.className = 'status';
+    note.style.background = '#1e3a8a';
+    note.style.color = '#93c5fd';
+    note.textContent = '🌐 Demo mode — talking to your local stack. Start it with "docker compose up -d" and keep it running.';
+    document.querySelector('h1').after(note);
+  }
+
   async function fetchJson(url, outId) {
     const out = document.getElementById(outId);
     out.textContent = 'loading…';
     try {
-      const res = await fetch(url);
+      const res = await fetch(API_BASE + url);
       const data = await res.json();
       out.textContent = `HTTP ${res.status}\n` + JSON.stringify(data, null, 2);
     } catch (err) {
@@ -134,7 +150,7 @@
   function triggerBoom() {
     const out = document.getElementById('boom-out');
     out.textContent = 'loading…';
-    fetch('/api/boom')
+    fetch(API_BASE + '/api/boom')
       .then(async res => {
         const data = await res.json();
         out.textContent =
@@ -147,7 +163,7 @@
 
   function addSensor() {
     const deviceId = document.getElementById('device-id').value.trim() || ('SENS-' + Date.now());
-    fetch('/api/sensors', {
+    fetch(API_BASE + '/api/sensors', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ deviceId, sensorType: 'Temperature', readings: [{ value: +(Math.random() * 10 + 20).toFixed(1) }] })
@@ -163,8 +179,7 @@
   }
 
   // --- WebSocket chat (same port as the REST API) ---
-  const wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const socket = new WebSocket(`${wsProto}://${location.host}`);
+  const socket = new WebSocket(WS_URL);
 
   const statusDiv = document.getElementById('ws-status');
   const chatBox = document.getElementById('chat-box');
