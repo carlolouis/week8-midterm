@@ -10,6 +10,7 @@ validateEnv();
 
 const app = express();
 app.use(express.json());
+app.use(express.static('public'));
 
 // --- Infrastructure clients ---
 const redisClient = createClient({ url: config.redisUrl });
