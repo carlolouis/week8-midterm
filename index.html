@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Week 8 Midterm Dashboard</title>
+<link rel="icon" href="data:,">
+<style>
+  body {
+    font-family: system-ui, sans-serif;
+    margin: 2rem;
+    background: #0f172a;
+    color: #f8fafc;
+  }
+  h1 { margin-top: 0; }
+  .status {
+    padding: 0.5rem 1rem;
+    border-radius: 6px;
+    background: #1e293b;
+    display: inline-block;
+    margin-bottom: 1.5rem;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 1rem;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 1rem;
+  }
+  .card h3 { margin-top: 0; }
+  pre {
+    background: #0f172a;
+    padding: 0.75rem;
+    border-radius: 6px;
+    overflow-x: auto;
+    min-height: 3.5rem;
+    font-size: 0.85rem;
+  }
+  button {
+    padding: 0.5rem 1rem;
+    background: #2563eb;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  button:hover { background: #1d4ed8; }
+  input {
+    padding: 0.5rem;
+    border-radius: 6px;
+    border: 1px solid #475569;
+    background: #0f172a;
+    color: white;
+  }
+  #chat-box {
+    height: 220px;
+    overflow-y: auto;
+    padding: 0.75rem;
+    border-radius: 6px;
+    background: #0f172a;
+    margin-bottom: 0.75rem;
+  }
+  .msg { margin-bottom: 0.4rem; padding: 0.4rem; border-radius: 4px; background: #334155; }
+  .system { background: #1e3a8a; color: #93c5fd; }
+  .controls { display: flex; gap: 0.5rem; }
+  .controls input:first-child { width: 7rem; }
+  .controls input[placeholder*="message"] { flex-grow: 1; }
+  .row { display: flex; gap: 0.5rem; margin-top: 0.5rem; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+
+<h1>⚡ Week 8 Midterm Dashboard</h1>
+<div class="status" id="ws-status">WS Status: 🔴 Disconnected</div>
+
+<div class="grid">
+
+  <div class="card">
+    <h3>🩺 GET /api/health</h3>
+    <pre id="health-out">click refresh…</pre>
+    <button onclick="fetchJson('/api/health', 'health-out')">Refresh Health</button>
+  </div>
+
+  <div class="card">
+    <h3>👀 GET /api/visits <small>(Redis INCR)</small></h3>
+    <pre id="visits-out">click hit…</pre>
+    <button onclick="fetchJson('/api/visits', 'visits-out')">Hit Counter</button>
+  </div>
+
+  <div class="card">
+    <h3>📡 Sensors (MongoDB)</h3>
+    <pre id="sensors-out">click list…</pre>
+    <div class="row">
+      <input id="device-id" placeholder="SENS-NODE-01">
+      <button onclick="addSensor()">Add Sensor</button>
+      <button onclick="fetchJson('/api/sensors', 'sensors-out')">List Active</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>💥 GET /api/boom <small>(error handler demo)</small></h3>
+    <pre id="boom-out">click trigger…</pre>
+    <button onclick="triggerBoom()">Trigger Failure</button>
+  </div>
+
+  <div class="card">
+    <h3>💬 WebSocket Broadcast</h3>
+    <div id="chat-box"></div>
+    <div class="controls">
+      <input type="text" id="username" placeholder="Your Name" value="Student1">
+      <input type="text" id="messageInput" placeholder="Type a real-time message...">
+      <button id="sendBtn">Send Event</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // When served from GitHub Pages there is no backend here —
+  // aim every request at a locally running stack instead.
+  const IS_REMOTE = location.hostname.endsWith('github.io');
+  const API_BASE = IS_REMOTE ? 'http://localhost:3000' : '';
+  const wsProto0 = location.protocol === 'https:' ? 'wss' : 'ws';
+  const WS_URL = IS_REMOTE ? 'ws://localhost:3000' : `${wsProto0}://${location.host}`;
+
+  if (IS_REMOTE) {
+    const note = document.createElement('div');
+    note.className = 'status';
+    note.style.background = '#1e3a8a';
+    note.style.color = '#93c5fd';
+    note.textContent = '🌐 Demo mode — talking to your local stack. Start it with "docker compose up -d" and keep it running.';
+    document.querySelector('h1').after(note);
+  }
+
+  async function fetchJson(url, outId) {
+    const out = document.getElementById(outId);
+    out.textContent = 'loading…';
+    try {
+      const res = await fetch(API_BASE + url);
+      const data = await res.json();
+      out.textContent = `HTTP ${res.status}\n` + JSON.stringify(data, null, 2);
+    } catch (err) {
+      out.textContent = '❌ ' + err.message;
+    }
+  }
+
+  function triggerBoom() {
+    const out = document.getElementById('boom-out');
+    out.textContent = 'loading…';
+    fetch(API_BASE + '/api/boom')
+      .then(async res => {
+        const data = await res.json();
+        out.textContent =
+          `HTTP ${res.status} — caught by centralized errorHandler\n` +
+          JSON.stringify({ success: data.success, error: data.error }, null, 2) +
+          (data.stack ? '\n\n(stack included because NODE_ENV=development)' : '\n\n(no stack — production mode)');
+      })
+      .catch(err => { out.textContent = '❌ ' + err.message; });
+  }
+
+  function addSensor() {
+    const deviceId = document.getElementById('device-id').value.trim() || ('SENS-' + Date.now());
+    fetch(API_BASE + '/api/sensors', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceId, sensorType: 'Temperature', readings: [{ value: +(Math.random() * 10 + 20).toFixed(1) }] })
+    })
+    .then(async res => {
+      document.getElementById('sensors-out').textContent =
+        `HTTP ${res.status}\n` + JSON.stringify(await res.json(), null, 2);
+      fetchJson('/api/sensors', 'sensors-out');
+    })
+    .catch(err => {
+      document.getElementById('sensors-out').textContent = '❌ ' + err.message;
+    });
+  }
+
+  // --- WebSocket chat (same port as the REST API) ---
+  const socket = new WebSocket(WS_URL);
+
+  const statusDiv = document.getElementById('ws-status');
+  const chatBox = document.getElementById('chat-box');
+  const sendBtn = document.getElementById('sendBtn');
+  const messageInput = document.getElementById('messageInput');
+  const usernameInput = document.getElementById('username');
+
+  function addMsg(text, isSystem) {
+    const el = document.createElement('div');
+    el.className = 'msg' + (isSystem ? ' system' : '');
+    el.textContent = text;
+    chatBox.appendChild(el);
+    chatBox.scrollTop = chatBox.scrollHeight;
+  }
+
+  socket.onopen = () => {
+    statusDiv.innerHTML = `WS Status: 🟢 Connected (${socket.url})`;
+  };
+
+  socket.onmessage = (event) => {
+    let d;
+    try {
+      d = JSON.parse(event.data);
+    } catch (err) {
+      console.error('Malformed frame received:', err.message);
+      return;
+    }
+    if (d.type === 'SYSTEM') {
+      addMsg(`[SYSTEM] ${d.message} (${d.activeConnections} active clients)`, true);
+    } else {
+      addMsg(`[${d.timestamp}] ${d.sender}: ${d.text}`, false);
+    }
+  };
+
+  socket.onclose = () => { statusDiv.innerHTML = 'WS Status: 🔴 Disconnected from server'; };
+
+  sendBtn.onclick = () => {
+    const text = messageInput.value.trim();
+    if (!text) return;
+    socket.send(JSON.stringify({ username: usernameInput.value.trim(), text }));
+    messageInput.value = '';
+  };
+
+  messageInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') sendBtn.click();
+  });
+
+  // Load health immediately — independent of the WebSocket connection
+  fetchJson('/api/health', 'health-out');
+</script>
+
+</body>
+</html>
